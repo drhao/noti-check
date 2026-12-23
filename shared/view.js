@@ -1,5 +1,4 @@
 // 渲染模組：把疾病資料畫成 DOM（一律用 textContent，避免注入）
-import { englishAlias } from "./data.js";
 
 // 完整全欄並列的欄位順序與標題
 const FIELDS = [
@@ -30,7 +29,7 @@ export function buildList(diseases, onSelect) {
     const btn = el("button", "result-btn");
     const name = el("span", "result-name", d.name);
     btn.appendChild(name);
-    const eng = englishAlias(d);
+    const eng = d.english_name;
     if (eng) btn.appendChild(el("span", "result-eng", eng));
     if (d.source_category) btn.appendChild(el("span", "badge", d.source_category));
     btn.addEventListener("click", () => onSelect(d));
@@ -52,7 +51,7 @@ export function buildDetail(d, onBack) {
   }
   const titleRow = el("div", "title-row");
   titleRow.appendChild(el("h2", "disease-name", d.name));
-  const eng = englishAlias(d);
+  const eng = d.english_name;
   if (eng) titleRow.appendChild(el("span", "disease-eng", eng));
   head.appendChild(titleRow);
 

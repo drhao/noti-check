@@ -2,7 +2,8 @@
   "manifest_version": 3,
   "name": "法定傳染病病例定義小幫手",
   "short_name": "病例定義",
-  "version": "1.0.0",
+  "version": "1.0.1",
+  "minimum_chrome_version": "116",
   "description": "順手查詢台灣法定傳染病的病例定義：通報定義、臨床／檢驗／流行病學條件與病例分類，資料每日同步 CDC。",
   "icons": {
     "16": "icons/icon16.png",

@@ -16,12 +16,12 @@
 - **側邊欄（side panel）**：釘在瀏覽器側邊，看病歷／網頁時對照不擋內容。
 - **選取文字右鍵查詢**：在任何網頁選取疾病名稱 → 右鍵「在側邊欄查詢病例定義」→ 直接帶出。
 - **完整全欄並列**：通報定義（強調）、臨床條件、檢驗條件、流行病學條件、疾病分類（可能／極可能／確定病例）、檢體採檢送驗事項，並附 CDC 原始 PDF 連結。
-- **搜尋寬鬆**：支援中文名稱、括號內英文名（如 `Rabies`）、分類（如 `第一類`）、部分關鍵字與內文比對；全形／半形通用。
+- **搜尋寬鬆**：支援中文名稱、英文名（如 `Rabies`）、常用縮寫與俗名（如 `TB`、`A肝`、`猴痘`）、分類（如 `第一類`）、部分關鍵字與內文比對；全形／半形通用。
 
 ## 資料策略（線上抓取 + 本地備援）
 
 1. 開啟時先用**本地快取**或**內建 `data/diseases.json`** 立即顯示，確保離線可用。
-2. 背景每 6 小時向 GitHub raw 抓取最新版（`raw.githubusercontent.com/drhao/notifiable_diseases/main/diseases.json`），抓到就更新快取並即時刷新畫面。
+2. 背景每 6 小時向 GitHub raw 抓取最新版（`raw.githubusercontent.com/drhao/notifiable_diseases/main/diseases.json`），抓到就更新快取並即時刷新畫面；側邊欄整天開著也會定期檢查。筆數明顯不足的資料不會採用。
 3. 狀態列會標示資料來源：**線上最新／本地快取／內建備援**與更新時間。
 
 ## 安裝
@@ -79,26 +79,38 @@ git clone https://github.com/drhao/noti-check.git
 
 ## 更新內建備援資料（維護者用）
 
-線上抓取已會自動更新；若要同步更新打包的離線備援：
+線上抓取已會自動更新；若要同步更新打包的離線備援（每次發新版前都要做）：
 
 ```bash
-cp ../notifiable_diseases/diseases.json data/diseases.json
+curl -fsSL https://raw.githubusercontent.com/drhao/notifiable_diseases/main/diseases.json -o data/diseases.json
 ```
+
+## 測試（維護者用）
+
+測試在瀏覽器裡執行，不用安裝套件。在專案目錄啟動網頁伺服器：
+
+```bash
+python3 -m http.server 8000
+```
+
+再開啟 <http://localhost:8000/tests/>，頁面會列出每一項的結果。
 
 ## 檔案結構
 
 ```
 manifest.json          擴充功能設定（MV3）
 background.js           service worker：右鍵選單 → 開側邊欄帶入查詢
-data/diseases.json      內建備援資料（72 種疾病）
+data/diseases.json      內建備援資料
 shared/
   data.js               資料載入（快取/備援/線上）與搜尋
+  aliases.js            縮寫、俗名對照
   view.js               疾病詳情渲染（純 textContent，防注入）
   app.js                共用 UI 控制器（popup 與側邊欄共用）
   styles.css            樣式
 popup/                  工具列彈出視窗
 sidepanel/              側邊欄
 icons/                  16/48/128 圖示
+tests/                  瀏覽器測試（不用打包上架）
 ```
 
 ## 注意
