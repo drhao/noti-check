@@ -37,7 +37,15 @@ function fmtTime(ts) {
   return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-export async function mountApp(root, opts = {}) {
+/**
+ * 掛載「查定義」介面。
+ * @param {object} [opts]
+ * @param {boolean} [opts.showSidePanelButton] popup 專用：顯示「側邊欄」按鈕
+ * @param {(data:Array)=>void} [opts.onData] 資料載入或更新時呼叫
+ * @param {(name:string)=>void} [opts.onScreen] 按下「用病例比對這個定義」時呼叫；popup 會改成開啟側邊欄
+ * @returns {{search:(q:string)=>void}}
+ */
+export function mountApp(root, opts = {}) {
   let data = [];
   let meta = { source: "bundled", at: 0 };
   let loaded = false;
@@ -52,7 +60,18 @@ export async function mountApp(root, opts = {}) {
   bar.appendChild(input);
 
   // popup 專用：一鍵把目前查詢帶到側邊欄開啟
-  if (opts.showSidePanelButton) bar.appendChild(makeSidePanelButton(() => input.value.trim()));
+  let onScreen = opts.onScreen;
+  if (opts.showSidePanelButton) {
+    const openSidePanel = makeSidePanelOpener();
+    const btn = el("button", "sidepanel-btn", "側邊欄 ⤢");
+    btn.title = "在側邊欄開啟（不擋住網頁）";
+    btn.addEventListener("click", () => {
+      const text = input.value.trim();
+      openSidePanel(text ? { kind: "lookup", text } : null);
+    });
+    bar.appendChild(btn);
+    onScreen = (name) => openSidePanel({ kind: "target", text: name });
+  }
   root.appendChild(bar);
 
   const status = el("div", "status-line");
@@ -87,7 +106,7 @@ export async function mountApp(root, opts = {}) {
   function showDetail(d, fromList) {
     detail = { name: d.name, fromList };
     results.textContent = "";
-    results.appendChild(buildDetail(d, fromList ? () => runSearch(input.value) : null));
+    results.appendChild(buildDetail(d, { onBack: fromList ? () => runSearch(input.value) : null, onScreen }));
     results.scrollTop = 0;
   }
 
@@ -137,6 +156,7 @@ export async function mountApp(root, opts = {}) {
     loaded = true;
     renderStatus();
     rerender();
+    opts.onData?.(data);
   }
 
   // 防抖
@@ -146,36 +166,41 @@ export async function mountApp(root, opts = {}) {
     timer = setTimeout(() => runSearch(input.value), 150);
   });
 
+  function search(q) {
+    clearTimeout(timer);
+    input.value = q;
+    runSearch(q);
+  }
+
   // --- 載入資料 ---
-  showMessage("資料載入中…");
-  const first = await loadDiseases(onUpdate);
-  data = first.data;
-  meta = first.meta;
-  loaded = true;
-  renderStatus();
+  async function start() {
+    const first = await loadDiseases(onUpdate);
+    data = first.data;
+    meta = first.meta;
+    loaded = true;
+    renderStatus();
+    opts.onData?.(data);
+    // 載入期間輸入框可能已有內容（使用者先打字，或右鍵查詢先到），一律以輸入框為準
+    runSearch(input.value);
 
-  // --- 初始查詢（右鍵選單帶入）---
-  const initial = await getInitialQuery();
-  if (initial) input.value = initial;
-  // 載入期間輸入框可能已有內容（使用者先打字，或右鍵查詢先到），一律以輸入框為準
-  runSearch(input.value);
+    // 側邊欄可能整天開著：定期與重新顯示時檢查，過期才更新
+    setInterval(() => refreshIfStale(onUpdate), REFRESH_CHECK_MS);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) refreshIfStale(onUpdate);
+    });
+  }
+
+  search(new URL(location.href).searchParams.get("q") || "");
   input.focus();
-
-  // 側邊欄可能整天開著：定期與重新顯示時檢查，過期才更新
-  setInterval(() => refreshIfStale(onUpdate), REFRESH_CHECK_MS);
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) refreshIfStale(onUpdate);
-  });
+  start();
+  return { search };
 }
 
-// 建立「側邊欄開啟」按鈕。
+// 建立「在側邊欄開啟」的函式（popup 使用）。
 // 重點：sidePanel.open() 必須在點擊手勢的同步鏈中呼叫，
 // 所以在 popup 一載入就先把目前分頁的 id 快取起來，點擊時直接同步取用，
 // 不能在 click 當下才 await chrome.tabs.query（會打斷手勢被擋下）。
-function makeSidePanelButton(getQuery) {
-  const btn = el("button", "sidepanel-btn", "側邊欄 ⤢");
-  btn.title = "在側邊欄開啟（不擋住網頁）";
-
+function makeSidePanelOpener() {
   let target = null; // { tabId, windowId }
   try {
     chrome.tabs.query({ active: true, currentWindow: true }).then((tabs) => {
@@ -186,37 +211,18 @@ function makeSidePanelButton(getQuery) {
     /* ignore */
   }
 
-  btn.addEventListener("click", () => {
-    const q = getQuery();
+  // pending：要帶進側邊欄的內容 { kind, text }，格式見 sidepanel.js 的 takePending
+  return (pending) => {
     let opening;
     if (target && target.tabId != null) opening = chrome.sidePanel.open({ tabId: target.tabId });
     else if (target && target.windowId != null) opening = chrome.sidePanel.open({ windowId: target.windowId });
     else opening = Promise.reject(new Error("找不到目前分頁"));
 
     opening
-      .then(() => {
-        if (q) chrome.storage.local.set({ pendingQuery: q });
+      .then(async () => {
+        if (pending) await chrome.storage.session.set({ pending });
         window.close(); // 關掉 popup，讓使用者看側邊欄
       })
       .catch((e) => console.warn("開啟側邊欄失敗", e));
-  });
-
-  return btn;
-}
-
-// 右鍵查詢會把選取文字寫進 storage，這裡取出並清掉
-async function getInitialQuery() {
-  try {
-    const url = new URL(location.href);
-    const q = url.searchParams.get("q");
-    if (q) return q;
-    const { pendingQuery } = await chrome.storage.local.get("pendingQuery");
-    if (pendingQuery) {
-      await chrome.storage.local.remove("pendingQuery");
-      return pendingQuery;
-    }
-  } catch (e) {
-    /* ignore */
-  }
-  return "";
+  };
 }
