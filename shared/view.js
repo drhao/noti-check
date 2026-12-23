@@ -40,7 +40,8 @@ export function buildList(diseases, onSelect) {
 }
 
 // 單一疾病的完整詳情
-export function buildDetail(d, onBack) {
+// onBack：返回清單；onScreen：用病例比對這個定義。沒給就不顯示對應按鈕
+export function buildDetail(d, { onBack, onScreen } = {}) {
   const root = el("div", "detail");
 
   const head = el("div", "detail-head");
@@ -60,6 +61,11 @@ export function buildDetail(d, onBack) {
   if (d.last_pdf_update)
     meta.appendChild(el("span", "meta-text", "PDF 更新：" + d.last_pdf_update));
   head.appendChild(meta);
+  if (onScreen && hasValue(d["通報定義"])) {
+    const btn = el("button", "screen-btn", "用病例比對這個定義");
+    btn.addEventListener("click", () => onScreen(d.name));
+    head.appendChild(btn);
+  }
   root.appendChild(head);
 
   const pdfUrl = d.actual_pdf_url || d.url;
