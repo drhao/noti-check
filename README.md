@@ -6,8 +6,8 @@
 
 <p align="center">
   <img src="assets/screenshots/popup.png" width="270" alt="病例定義詳情" />
+  <img src="assets/screenshots/screen.png" width="270" alt="比對病例" />
   <img src="assets/screenshots/list.png" width="270" alt="多筆相符結果" />
-  <img src="assets/screenshots/notfound.png" width="270" alt="查無結果附官方連結" />
 </p>
 
 ## 功能

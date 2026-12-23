@@ -104,4 +104,15 @@ https://drhao.github.io/noti-check/privacy.html
 6. **設定可見性為「公開」**，送出審查（通常數個工作天）。
 7. 審查通過後即可取得安裝連結，分享給同事即可「一鍵安裝、自動更新」。
 
-> 更新版本：先依 README 更新內建備援資料並跑過測試，再把 `manifest.json` 的 `version` 加一（例如 1.0.1），重新打包同樣的檔案結構（不含 `tests/`）上傳新版即可；商店會自動推送更新給已安裝者。
+## 五、更新版本
+
+1. 依 README 更新內建備援資料、跑過測試，並把 `manifest.json` 的 `version` 加一。
+2. 在專案目錄打包（只含擴充功能本體）：
+
+   ```bash
+   git archive --format=zip -o noti-check.zip HEAD manifest.json background.js data icons popup shared sidepanel LICENSE
+   ```
+
+3. 後台點本項目 →「套件」→「上傳新套件」。
+4. 功能或資料處理方式有變時，一併更新「商店資訊」的說明與截圖，以及「隱私權」分頁。
+5. 送出審查；通過後商店會自動更新給已安裝者。
