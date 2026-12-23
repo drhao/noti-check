@@ -1,5 +1,5 @@
 // 共用 UI 控制器：popup 與側邊欄都掛載這支
-import { loadDiseases, searchDiseases } from "./data.js";
+import { loadDiseases, refreshIfStale, searchDiseases } from "./data.js";
 import { buildList, buildDetail } from "./view.js";
 
 const SOURCE_LABEL = {
@@ -11,6 +11,9 @@ const SOURCE_LABEL = {
 // 疾管署「傳染病病例定義」官方專頁
 const CDC_DEFINE_URL =
   "https://www.cdc.gov.tw/Category/DiseaseDefine/ZW54U0FpVVhpVGR3UkViWm8rQkNwUT09";
+
+const REFRESH_CHECK_MS = 30 * 60 * 1000; // 每 30 分鐘檢查一次資料是否過期
+const IDLE_TEXT = "輸入疾病名稱開始查詢。資料來源為衛福部疾管署，每日同步。";
 
 function el(tag, cls, text) {
   const n = document.createElement(tag);
@@ -37,6 +40,8 @@ function fmtTime(ts) {
 export async function mountApp(root, opts = {}) {
   let data = [];
   let meta = { source: "bundled", at: 0 };
+  let loaded = false;
+  let detail = null; // 目前顯示的疾病 { name, fromList }，資料更新時用來留在原畫面
 
   // --- 結構 ---
   const bar = el("div", "search-bar");
@@ -74,22 +79,30 @@ export async function mountApp(root, opts = {}) {
   }
 
   function showMessage(msg) {
+    detail = null;
     results.textContent = "";
     results.appendChild(el("div", "empty", msg));
   }
 
   function showDetail(d, fromList) {
+    detail = { name: d.name, fromList };
     results.textContent = "";
     results.appendChild(buildDetail(d, fromList ? () => runSearch(input.value) : null));
     results.scrollTop = 0;
   }
 
   function runSearch(query) {
-    const q = (query || "").trim();
-    if (!q) {
-      showMessage("輸入疾病名稱開始查詢。資料來源為衛福部疾管署，每日同步。");
+    // 資料還沒載入就先不查，載入完成後會用輸入框的內容補查
+    if (!loaded) {
+      showMessage("資料載入中…");
       return;
     }
+    const q = (query || "").trim();
+    if (!q) {
+      showMessage(IDLE_TEXT);
+      return;
+    }
+    detail = null;
     const matches = searchDiseases(data, q);
     if (matches.length === 0) {
       results.textContent = "";
@@ -109,6 +122,23 @@ export async function mountApp(root, opts = {}) {
     }
   }
 
+  // 資料更新後重畫，但保留使用者正在看的疾病與捲動位置
+  function rerender() {
+    const top = results.scrollTop;
+    const current = detail && data.find((d) => d.name === detail.name);
+    if (current) showDetail(current, detail.fromList);
+    else runSearch(input.value);
+    results.scrollTop = top;
+  }
+
+  function onUpdate(newData, newMeta) {
+    data = newData;
+    meta = newMeta;
+    loaded = true;
+    renderStatus();
+    rerender();
+  }
+
   // 防抖
   let timer = null;
   input.addEventListener("input", () => {
@@ -117,25 +147,25 @@ export async function mountApp(root, opts = {}) {
   });
 
   // --- 載入資料 ---
-  const first = await loadDiseases((newData, newMeta) => {
-    data = newData;
-    meta = newMeta;
-    renderStatus();
-    if (input.value.trim()) runSearch(input.value); // 背景更新後刷新目前結果
-  });
+  showMessage("資料載入中…");
+  const first = await loadDiseases(onUpdate);
   data = first.data;
   meta = first.meta;
+  loaded = true;
   renderStatus();
 
   // --- 初始查詢（右鍵選單帶入）---
   const initial = await getInitialQuery();
-  if (initial) {
-    input.value = initial;
-    runSearch(initial);
-  } else {
-    showMessage("輸入疾病名稱開始查詢。資料來源為衛福部疾管署，每日同步。");
-  }
+  if (initial) input.value = initial;
+  // 載入期間輸入框可能已有內容（使用者先打字，或右鍵查詢先到），一律以輸入框為準
+  runSearch(input.value);
   input.focus();
+
+  // 側邊欄可能整天開著：定期與重新顯示時檢查，過期才更新
+  setInterval(() => refreshIfStale(onUpdate), REFRESH_CHECK_MS);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refreshIfStale(onUpdate);
+  });
 }
 
 // 建立「側邊欄開啟」按鈕。

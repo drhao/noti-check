@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <title>noti-check 測試</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 24px; }
+      .ok { color: #0f766e; }
+      .fail { color: #b42318; font-weight: 600; }
+      iframe { width: 380px; height: 520px; position: absolute; left: -9999px; }
+    </style>
+    <script>
+      window.chrome = { runtime: { getURL: (p) => "../" + p }, storage: { local: {} } };
+    </script>
+  </head>
+  <body>
+    <h1>noti-check 測試</h1>
+    <p id="summary">執行中…</p>
+    <ol id="log"></ol>
+    <script type="module" src="tests.js"></script>
+  </body>
+</html>

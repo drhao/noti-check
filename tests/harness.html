@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../shared/styles.css" />
+    <title>測試用側邊欄</title>
+    <!-- 由 tests/index.html 以 iframe 載入：假的 chrome API 與網路 + 真正的 sidepanel.js
+         參數：load=讀快取的延遲 ms；pending=幾 ms 後寫入右鍵查詢（during=讀快取途中）；
+               text=右鍵查詢內容（不能叫 q，app.js 會把網址的 q 當初始查詢）；
+               cache=none|fresh；remote=off|ok|partial -->
+    <script>
+      const P = new URLSearchParams(location.search);
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const store = {};
+      const listeners = [];
+      const T = (window.T = { store, intervals: [], fetches: 0, remote: P.get("remote") || "off" });
+
+      const realFetch = window.fetch.bind(window);
+      const bundled = realFetch("../data/diseases.json").then((r) => r.json());
+      window.fetch = async (url, opts) => {
+        if (!String(url).startsWith("https://")) return realFetch(url, opts);
+        T.fetches += 1;
+        if (T.remote === "off") throw new TypeError("offline");
+        const data = structuredClone(await bundled);
+        data.forEach((d) => (d["通報定義"] = "[新版] " + d["通報定義"]));
+        return new Response(JSON.stringify(T.remote === "partial" ? data.slice(0, 3) : data));
+      };
+
+      const realSetInterval = window.setInterval.bind(window);
+      window.setInterval = (fn, ms) => {
+        T.intervals.push(fn);
+        return realSetInterval(() => {}, ms);
+      };
+
+      const emit = (changes) => listeners.forEach((f) => f(changes, "local"));
+      window.chrome = {
+        runtime: { getURL: (p) => "../" + p },
+        storage: {
+          local: {
+            async get(keys) {
+              if (Array.isArray(keys)) {
+                if (P.get("cache") === "fresh" && !store.diseasesCache) {
+                  store.diseasesCache = await bundled;
+                  store.diseasesCachedAt = Date.now();
+                }
+                if (P.get("pending") === "during") chrome.storage.local.set({ pendingQuery: P.get("text") });
+                await sleep(Number(P.get("load") || 0));
+              }
+              const out = {};
+              for (const k of [].concat(keys)) if (k in store) out[k] = store[k];
+              return out;
+            },
+            async set(obj) {
+              const changes = {};
+              for (const k in obj) {
+                changes[k] = { oldValue: store[k], newValue: obj[k] };
+                store[k] = obj[k];
+              }
+              emit(changes);
+            },
+            async remove(key) {
+              const oldValue = store[key];
+              delete store[key];
+              emit({ [key]: { oldValue } });
+            },
+          },
+          onChanged: { addListener: (f) => listeners.push(f) },
+        },
+      };
+      if (Number(P.get("pending"))) {
+        setTimeout(() => chrome.storage.local.set({ pendingQuery: P.get("text") }), Number(P.get("pending")));
+      }
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="../sidepanel/sidepanel.js"></script>
+  </body>
+</html>
